@@ -1,88 +1,75 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Java Online Compiler</title>
-    <style>
-        *{
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            /* height: 100%; */
-            width: 100%;
-        }
-
-        #input{
-            height:100vh;
-            width: 50vw;
-        }
-        .flex{
-            display: flex;
-        }
-
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Java Online Compiler</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #f3f4f6; color: #111827; font: 15px/1.5 system-ui, sans-serif; }
+    header { padding: 16px 22px; background: #111827; color: white; }
+    h1 { margin: 0; font-size: 19px; }
+    main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; padding: 16px; }
+    section { min-width: 0; overflow: hidden; border: 1px solid #d1d5db; border-radius: 8px; background: white; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; }
+    .toolbar h2 { margin: 0; font-size: 14px; }
+    #editor { min-height: 65vh; }
+    .cm-editor { min-height: 65vh; font-size: 14px; }
+    .cm-scroller { overflow: auto; }
+    button { border: 0; border-radius: 5px; padding: 8px 15px; background: #2563eb; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #output { min-height: 65vh; margin: 0; padding: 14px; white-space: pre-wrap; overflow: auto; background: #111827; color: #d1fae5; font: 13px/1.5 ui-monospace, monospace; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; } #editor, .cm-editor, #output { min-height: 42vh; } }
+  </style>
 </head>
-<body style="width: 100vw;height: 100vh;">
-    <p>Hello World <span style="color: red;">This is Java Compiler</span></p>
-    <div class="container flex">
-        <code style="background-color: black;color: white;" id="codetag">
-            <textarea id="input" type="text">class compile {public static void main(String args[]){System.out.println("hello world");}}</textarea>
-        </code>
-        <div class="container">
-            <input type="button" id="run" value="Run Program">
-            <input type="text" name="inputvalue" id="enterinput" placeholder="Enter Input here">
-            <p style="height: 50px;">"java version 1111"</p>
-            <div id="output" style="display:flex;flex-direction: column;overflow: auto;"></div>
-        </div>
-    </div>
-<script>
-    const code = document.getElementById('codetag');
-    const run = document.getElementById("run");
-    const runwindow = document.getElementById("output")
-    const inputcode = document.getElementById("input")
-    const programinput = document.getElementById("enterinput")
+<body>
+  <header><h1>Java Online Compiler</h1></header>
+  <main>
+    <section>
+      <div class="toolbar"><h2>Source</h2><button id="run" type="button">Run program</button></div>
+      <div id="editor"></div>
+    </section>
+    <section>
+      <div class="toolbar"><h2>Output</h2></div>
+      <pre id="output">Ready.</pre>
+    </section>
+  </main>
+  <script type="module">
+    import {EditorState} from 'https://esm.sh/@codemirror/state@6';
+    import {EditorView, lineNumbers, highlightActiveLineGutter} from 'https://esm.sh/@codemirror/view@6';
+    import {java} from 'https://esm.sh/@codemirror/lang-java@6';
+    import {oneDark} from 'https://esm.sh/@codemirror/theme-one-dark@6';
 
+    const starter = `class compile {
+  public static void main(String[] args) {
+    System.out.println("hello world");
+  }
+}`;
+    const editor = new EditorView({
+      state: EditorState.create({doc: starter, extensions: [lineNumbers(), highlightActiveLineGutter(), java(), oneDark, EditorView.lineWrapping]}),
+      parent: document.getElementById('editor')
+    });
+    const runButton = document.getElementById('run');
+    const output = document.getElementById('output');
 
-    const runprogram = async()=>{
-        const codeobject = btoa(inputcode.value)
-        runwindow.innerHTML=""
-        console.log(programinput.value)
-        programinput.value=""
-
-
-        // sending request 
-        const sendreq = await fetch('/compile/code',{
-            headers:{
-                "Content-Type":"application/json"
-            },
-            method:"POST",
-            body:JSON.stringify({codeobject:codeobject})
-        }).then(res=>res.text())
-
-        // receving request
-        // const outputs = await fetch('/compile/run').then(res=>res.text())
-        // console.log(codeobject)
-        const data = sendreq.split(",")
-        data.shift()
-        data.pop()
-        data.pop()
-
-        console.log(data)
-        
-        Object.entries(data).map((ress)=>{
-            const ptag = document.createElement("p")
-            ptag.innerHTML=ress;
-            runwindow.appendChild(ptag)
-            // console.log("this is maped ",ress)
-        })
-        
-        // runwindow.innerHTML=sendreq;
-
- 
-
-    }
-    run.addEventListener('click',runprogram);
-</script>
+    runButton.addEventListener('click', async () => {
+      runButton.disabled = true;
+      output.textContent = 'Compiling…';
+      try {
+        const codeobject = btoa(unescape(encodeURIComponent(editor.state.doc.toString())));
+        const response = await fetch('/compile/code', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({codeobject})
+        });
+        const result = await response.json();
+        output.textContent = Array.isArray(result) ? result.join('\n').trimEnd() : String(result);
+      } catch (error) {
+        output.textContent = `Request failed: ${error.message}`;
+      } finally {
+        runButton.disabled = false;
+      }
+    });
+  </script>
 </body>
 </html>
